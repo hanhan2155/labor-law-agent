@@ -1,19 +1,14 @@
-"""项目骨架 · 工具层
+"""工具层注册表与默认业务工具组装。
 
-把「函数」包装成智能体可调用的工具，并统一成 OpenAI function calling 的 schema。
-
-新增一个工具只要三步：
-
-1. 在本文件里写一个普通函数（参数要有类型和默认值）；
-2. 在 :func:`build_default_registry` 里用 ``registry.register(函数)`` 注册；
-3. 在函数 docstring 里写清楚「什么时候该调用我」——模型靠它决定是否调用。
-
-工具函数的第一个参数必须是 ``args: dict``，这样才能统一调用。
+保留课程项目骨架的 Tool / ToolRegistry / ToolError 接口，
+在此基础上注册职法通三个垂直业务工具：
+- search_law_kb：本地 SQLite 劳动法规检索
+- calc_compensation：经济补偿 / 赔偿金 / 加班费 / 未签合同双倍工资计算
+- check_contract_risk：实习协议与劳动合同霸王条款排查
 """
 
 from __future__ import annotations
 
-import ast
 import json
 from typing import Any, Callable, Dict, List, Optional
 
@@ -25,8 +20,13 @@ class ToolError(RuntimeError):
 class Tool:
     """一个可被智能体调用的工具。"""
 
-    def __init__(self, func: Callable[[Dict[str, Any]], Any], name: str,
-                 description: str, parameters: Dict[str, Any]) -> None:
+    def __init__(
+        self,
+        func: Callable[[Dict[str, Any]], Any],
+        name: str,
+        description: str,
+        parameters: Dict[str, Any],
+    ) -> None:
         self.func = func
         self.name = name
         self.description = description
@@ -55,11 +55,14 @@ class ToolRegistry:
     def __init__(self) -> None:
         self._tools: Dict[str, Tool] = {}
 
-    def register(self, func: Callable[[Dict[str, Any]], Any], name: Optional[str] = None,
-                 description: Optional[str] = None,
-                 parameters: Optional[Dict[str, Any]] = None) -> Callable:
-        """注册一个工具。装饰器用法。"""
-
+    def register(
+        self,
+        func: Callable[[Dict[str, Any]], Any],
+        name: Optional[str] = None,
+        description: Optional[str] = None,
+        parameters: Optional[Dict[str, Any]] = None,
+    ) -> Callable:
+        """注册一个工具。"""
         tool = Tool(
             func=func,
             name=name or func.__name__,
@@ -79,7 +82,7 @@ class ToolRegistry:
         return list(self._tools.keys())
 
     def call(self, name: str, args: Optional[Dict[str, Any]] = None) -> str:
-        """调用工具，返回给模型看的文本。"""
+        """调用工具，返回给模型看的 JSON 文本。"""
         tool = self._tools.get(name)
         if tool is None:
             return json.dumps(
@@ -95,117 +98,110 @@ class ToolRegistry:
         return json.dumps(result, ensure_ascii=False, default=str)
 
 
-# --------------------------------------------------------------------------
-# 示例工具：在这里换成你自己的业务工具
-# --------------------------------------------------------------------------
-
-def calculator(args: Dict[str, Any]) -> Dict[str, Any]:
-    """计算数学表达式。当用户要求算数、求值、百分比时调用。
-
-    参数：expression（字符串），如 "2*3+1"
-    """
-    expression = str(args.get("expression", "")).strip()
-    if not expression:
-        raise ToolError("expression 不能为空")
-    allowed = set("0123456789+-*/().%^ ")
-    if not set(expression) <= allowed:
-        raise ToolError("表达式含不支持的字符，只允许数字和 + - * / ( ) . % ^")
-    if "^" in expression:
-        expression = expression.replace("^", "**")
-    expression = expression.replace("%", "/100*")
-    try:
-        # 安全求值：不用 eval 的任意代码执行
-        result = _safe_eval(expression)
-    except Exception as exc:
-        raise ToolError(f"表达式无法计算：{exc}") from exc
-    return {"expression": expression, "result": result}
-
-
-def _safe_eval(expr: str) -> float:
-    """只允许数字与四则运算的安全求值（不用 eval 的任意代码执行）。"""
-    tree = ast.parse(expr, mode="eval")
-
-    def _eval(node: ast.AST) -> float:
-        if isinstance(node, ast.Expression):
-            return _eval(node.body)
-        if isinstance(node, ast.Constant):
-            if isinstance(node.value, (int, float)) and not isinstance(node.value, bool):
-                return float(node.value)
-            raise ToolError("表达式只允许数字")
-        if isinstance(node, ast.UnaryOp):
-            value = _eval(node.operand)
-            if isinstance(node.op, ast.UAdd):
-                return value
-            if isinstance(node.op, ast.USub):
-                return -value
-        if isinstance(node, ast.BinOp):
-            left, right = _eval(node.left), _eval(node.right)
-            if isinstance(node.op, ast.Add):
-                return left + right
-            if isinstance(node.op, ast.Sub):
-                return left - right
-            if isinstance(node.op, ast.Mult):
-                return left * right
-            if isinstance(node.op, ast.Div):
-                if right == 0:
-                    raise ToolError("除数不能为 0")
-                return left / right
-            if isinstance(node.op, ast.Pow):
-                if abs(left) > 1e6 or abs(right) > 100:
-                    raise ToolError("幂运算数值过大")
-                return left ** right
-        raise ToolError("表达式只支持 + - * / ** 和括号")
-
-    return _eval(tree)
-
-
-def text_statistics(args: Dict[str, Any]) -> Dict[str, Any]:
-    """统计一段文本的字符数、词数、行数。当用户要求统计文本篇幅时调用。
-
-    参数：text（字符串）
-    """
-    text = str(args.get("text", ""))
-    if not text:
-        raise ToolError("text 不能为空")
-    chinese = sum(1 for ch in text if "\u4e00" <= ch <= "\u9fff")
-    words = len(text.split())
-    return {
-        "字符数（含空格）": len(text),
-        "字符数（不含空格）": len(text.replace(" ", "")),
-        "中文字数": chinese,
-        "英文词数": words,
-        "行数": text.count("\n") + 1,
-        "平均句长": round(len(text) / max(1, text.count("。") + text.count(".") + text.count("！") + text.count("?")), 2),
-    }
-
-
 def build_default_registry() -> ToolRegistry:
-    """构造默认工具注册表。**在这里加你自己的工具。**"""
+    """构造默认业务工具注册表。"""
+    from tools.labor_tools import calc_compensation, check_contract_risk, search_law_kb
+
     registry = ToolRegistry()
 
     registry.register(
-        calculator,
-        name="calculator",
-        description="计算数学表达式。当用户要求算数、求值、百分比时调用。",
+        search_law_kb,
+        name="search_law_kb",
+        description=(
+            "检索本地 SQLite 劳动法规知识库，获取《劳动法》《劳动合同法》及大学生实习规定的真实原文。"
+            "凡涉及法律依据、辞退合法性、试用期、社保、加班、三方协议、实习权益时必须优先调用。"
+        ),
         parameters={
             "type": "object",
             "properties": {
-                "expression": {"type": "string", "description": "要计算的表达式，如 2*3+1"},
+                "query": {
+                    "type": "string",
+                    "description": "用户的核心法律问题或关键词，例如 '试用期无故辞退'、'未签合同双倍工资'",
+                },
+                "top_k": {
+                    "type": "integer",
+                    "description": "返回最相关法条数量，默认 3，最大 5",
+                },
+                "category": {
+                    "type": "string",
+                    "description": "可选分类过滤，如 试用期 / 辞退解雇 / 经济补偿 / 加班与工时 / 在校实习",
+                },
             },
-            "required": ["expression"],
+            "required": ["query"],
         },
     )
 
     registry.register(
-        text_statistics,
-        name="text_statistics",
-        description="统计一段文本的字符数、词数、行数。当用户要求统计文本篇幅时调用。",
+        calc_compensation,
+        name="calc_compensation",
+        description=(
+            "精确计算劳动法相关金额。支持三种模式："
+            "severance（离职补偿N/代通知金N+1/违法辞退赔偿2N）、"
+            "overtime（平时1.5倍/周末2倍/节假日3倍加班费）、"
+            "double_wage（未签书面劳动合同二倍工资差额）。凡涉及金额核算必须调用本工具，严禁口算。"
+        ),
         parameters={
             "type": "object",
             "properties": {
-                "text": {"type": "string", "description": "要统计的文本"},
+                "mode": {
+                    "type": "string",
+                    "enum": ["severance", "overtime", "double_wage"],
+                    "description": "计算模式：severance / overtime / double_wage",
+                },
+                "monthly_salary": {
+                    "type": "number",
+                    "description": "月薪（人民币元），必须大于 0",
+                },
+                "work_years": {
+                    "type": "number",
+                    "description": "工作整年数（severance 模式可用，与 work_months 累加）",
+                },
+                "work_months": {
+                    "type": "number",
+                    "description": "工作月数（severance 模式可用，例如 1 年 8 个月可传 work_years=1, work_months=8）",
+                },
+                "reason": {
+                    "type": "string",
+                    "enum": ["normal_n", "n_plus_1", "illegal_2n"],
+                    "description": "离职补偿类型：normal_n(经济补偿N)、n_plus_1(N+1)、illegal_2n(违法辞退2N)",
+                },
+                "weekday_hours": {
+                    "type": "number",
+                    "description": "平时加班小时数（overtime 模式）",
+                },
+                "weekend_hours": {
+                    "type": "number",
+                    "description": "周末未补休加班小时数（overtime 模式）",
+                },
+                "holiday_hours": {
+                    "type": "number",
+                    "description": "法定节假日加班小时数（overtime 模式）",
+                },
+                "unsigned_months": {
+                    "type": "number",
+                    "description": "入职后未签书面合同的总月数（double_wage 模式）",
+                },
             },
-            "required": ["text"],
+            "required": ["mode", "monthly_salary"],
+        },
+    )
+
+    registry.register(
+        check_contract_risk,
+        name="check_contract_risk",
+        description=(
+            "扫描用户粘贴的实习协议或劳动合同片段，基于 SQLite 风险规则库识别霸王条款（如试用期不交社保、"
+            "离职扣工资、扣押身份证、滥用违约金等），返回风险等级、法律依据和修改建议。"
+        ),
+        parameters={
+            "type": "object",
+            "properties": {
+                "contract_text": {
+                    "type": "string",
+                    "description": "需要排查风险的实习协议或劳动合同原文片段",
+                },
+            },
+            "required": ["contract_text"],
         },
     )
 
