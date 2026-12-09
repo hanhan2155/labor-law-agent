@@ -1,11 +1,13 @@
-"""项目骨架 · 智能体包"""
+"""智能体核心包导出。"""
 
-from .core import (  # noqa: F401
+from .core import (
     AgentConfig,
     AgentError,
+    AgentResult,
     BaseAgent,
     MsAgentAgent,
     OpenAICompatAgent,
+    ToolTrace,
     build_agent,
     load_dotenv,
 )
@@ -13,9 +15,11 @@ from .core import (  # noqa: F401
 __all__ = [
     "AgentConfig",
     "AgentError",
+    "AgentResult",
     "BaseAgent",
     "MsAgentAgent",
     "OpenAICompatAgent",
+    "ToolTrace",
     "build_agent",
     "load_dotenv",
 ]

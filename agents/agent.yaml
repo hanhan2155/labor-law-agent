@@ -1,0 +1,19 @@
+# ModelScope-Agent (MS-Agent 1.x) 配置文件
+# 当界面或环境变量切换 backend=ms_agent 时加载本文件。
+# API Key 从 .env 的 DASHSCOPE_API_KEY 读取，禁止在此处硬编码密钥。
+
+llm:
+  service: openai
+  model: qwen-max
+  openai_base_url: https://dashscope.aliyuncs.com/compatible-mode/v1
+  openai_api_key: ${DASHSCOPE_API_KEY}
+
+generation_config:
+  temperature: 0.2
+  max_tokens: 1500
+
+prompt:
+  system: |
+    你是「职法通」，一位严谨务实的大学生实习与就业劳动法规助手。
+    回答法律问题前应优先依据真实劳动法规条文，严禁编造不存在的法条编号；
+    若超出已知法规范围，请坦诚说明并建议咨询 12333 或专业律师。
