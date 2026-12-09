@@ -11,9 +11,10 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
+from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Iterator, List, Optional
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = PROJECT_ROOT / "data"
@@ -22,12 +23,20 @@ DEFAULT_LAWS_JSON = DATA_DIR / "laws.json"
 DEFAULT_RULES_JSON = DATA_DIR / "contract_rules.json"
 
 
-def _connect(db_path: Optional[str] = None) -> sqlite3.Connection:
+@contextmanager
+def _connect(db_path: Optional[str] = None) -> Iterator[sqlite3.Connection]:
     target = Path(db_path or os.getenv("SQLITE_DB_PATH", DEFAULT_DB_PATH))
     target.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(str(target))
     conn.row_factory = sqlite3.Row
-    return conn
+    try:
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 
 def init_db(db_path: Optional[str] = None) -> str:
