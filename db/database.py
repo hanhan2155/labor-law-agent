@@ -25,7 +25,7 @@ DEFAULT_RULES_JSON = DATA_DIR / "contract_rules.json"
 
 @contextmanager
 def _connect(db_path: Optional[str] = None) -> Iterator[sqlite3.Connection]:
-    target = Path(db_path or os.getenv("SQLITE_DB_PATH", DEFAULT_DB_PATH))
+    target = Path(db_path or os.getenv("SQLITE_DB_PATH") or DEFAULT_DB_PATH)
     target.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(str(target))
     conn.row_factory = sqlite3.Row
@@ -41,7 +41,7 @@ def _connect(db_path: Optional[str] = None) -> Iterator[sqlite3.Connection]:
 
 def init_db(db_path: Optional[str] = None) -> str:
     """初始化 SQLite 表结构，并在知识库表为空时自动导入种子语料。"""
-    target = str(Path(db_path or os.getenv("SQLITE_DB_PATH", DEFAULT_DB_PATH)))
+    target = str(Path(db_path or os.getenv("SQLITE_DB_PATH") or DEFAULT_DB_PATH))
     with _connect(target) as conn:
         conn.executescript(
             """
