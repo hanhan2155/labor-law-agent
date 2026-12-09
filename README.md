@@ -1,14 +1,10 @@
-# 【项目名称】
-
-> **这是骨架自带的项目骨架，请按主文件《期末大作业.md》与版型说明改造成你自己的项目。**
-> **要求**：老师会**照着这份文档在自己的机器上跑你的项目**，跑不起来会直接扣「文档完整性」。
-> **写完删掉所有说明文字**（灰色引用块与「说明：」行），保留结构。
+# 职法通（大学生实习与就业劳动法规智能助手）
 
 ---
 
 ## 一、项目简介
 
-【3-5 句话：做什么、给谁用、核心特点。用大白话，不要抄 PPT。】
+「职法通」是一款面向在校大学生与应届毕业生的劳动法规智能体应用，聚焦实习协议、试用期权益、无故辞退补偿与加班费核算等高频痛点。系统基于课程提供的 ModelScope-Agent 双后端项目骨架开发，接入阿里云百炼 DashScope 大模型与本地 SQLite 法规数据库，通过“法条检索 + 确定性工具计算 + 霸王条款排查”有效抑制大模型编造法条编号和算术出错的问题，并提供脱敏审计日志与成本统计看板。
 
 ---
 
@@ -16,15 +12,14 @@
 
 ### 必做功能
 
-- [ ] 【功能 1：用户输入什么 → 系统做什么 → 输出什么】
-- [ ] 【功能 2】
-- [ ] 【功能 3】
+- [x] **本地 SQLite 劳动法规 RAG 问答**：用户输入试用期、辞退、社保、三方协议或实习权益问题 → 智能体调用 `search_law_kb` 检索本地 SQLite 法规库 → 模型结合真实法条原文生成带明确条号引用的解答；遇到库外问题时主动拒答防幻觉。
+- [x] **法定赔偿金与加班费确定性计算**：用户输入月薪、工龄或加班小时数 → 智能体调用 `calc_compensation` 按《劳动合同法》第 47 条 / 第 82 条 / 《劳动法》第 44 条精确核算 N、N+1、2N 赔偿金、加班费或未签合同二倍工资差额。
+- [x] **实习协议 / 劳动合同霸王条款体检**：用户粘贴条款或上传 `.txt` 纯文本片段 → 智能体调用 `check_contract_risk` 扫描 SQLite 风险规则表 → 输出风险等级、命中的高危点、法律依据与修改建议。
 
 ### 可选 / 加分功能
 
-- [ ] 【功能 4：创新点，注明对应加分项】
-
-> 演示时请按这个顺序讲。
+- [x] **SQLite 问答审计日志与数据统计看板**（结合数据科学与大数据技术专业特色）：每次问答的耗时、调用工具、Token 消耗与估算成本自动写入 SQLite `query_logs` 表，在前端第二标签页实时展示 KPI 卡片、工具调用频次柱状图、脱敏审计日志与法规库分类浏览器。
+- [x] **工具调用轨迹与法规依据可视化**：每条回答下方可折叠查看工具入参、原始返回 JSON 与检索命中的法条原文，便于现场答辩展示智能体决策链路。
 
 ---
 
@@ -32,50 +27,59 @@
 
 | 层次 | 选型 | 版本 | 为什么选它 |
 |---|---|---|---|
-| 模型 | 【如 qwen-max via DashScope】 | 【】 | 【】 |
-| 智能体实现 | 【openai_compat / ms_agent】 | 【】 | 【】 |
-| 工具层 | 【骨架自带 tools/，已扩展】 | 【】 | 【】 |
-| 前端 | 【Streamlit】 | 【】 | 【】 |
-| 其他 | 【】 | 【】 | 【】 |
+| 模型 | 阿里云百炼 DashScope（`qwen-max` / `qwen-plus` / `qwen-turbo`） | OpenAI 兼容端点 | 中文法律语义理解与 Function Calling 准确率高，支持按需切换低成本模型 |
+| 智能体框架 | ModelScope-Agent（`ms_agent.LLMAgent`）+ `OpenAICompatAgent` 双后端 | `openai>=1.30.0` / `ms-agent>=1.3.0`（可选） | 保留课程双后端统一接口，兼顾框架规范与现场演示稳定性 |
+| 数据库与检索 | SQLite3 + 纯 Python 关键词/2-gram TF-IDF 混合检索 | Python 3.12 内置 `sqlite3` | 零外部数据库进程部署，单文件同时支撑法规库、规则库与调用日志分析 |
+| 前端界面 | Streamlit | `streamlit>=1.28.0` | 原生支持对话流、折叠轨迹面板与 `pandas` 图表看板，开发效率高 |
+| 测试与工程 | pytest + Git | `pytest>=7.4.0` | 覆盖数据库、检索、工具与 Mock 智能体循环，离线即可秒级验证 |
 
 ---
 
-## 四、环境准备与运行（**最重要的一节**）
+## 四、环境准备与运行
 
 ### 4.1 环境要求
 
 | 项目 | 要求 |
 |---|---|
-| Python | 3.10+ |
-| 系统 | 【macOS / Linux / Windows】 |
-| 其他依赖 | 【如需联网调用 DashScope】 |
+| Python | 3.10 及以上（实测环境：Python 3.12.10） |
+| 系统 | Windows 10/11、macOS 或 Linux |
+| 其他依赖 | 需联网访问阿里云百炼 DashScope API，无需独立 GPU，无需安装外部数据库服务 |
 
 ### 4.2 安装
 
 ```bash
-git clone 【仓库地址】
-cd 【仓库名】
+# 1. 进入项目根目录（克隆仓库后）
+cd labor-law-agent
 
+# 2. 创建并激活虚拟环境
 python -m venv .venv
-source .venv/bin/activate          # Windows: .venv\Scripts\activate
+# Windows PowerShell:
+.\.venv\Scripts\Activate.ps1
+# macOS / Linux:
+# source .venv/bin/activate
 
+# 3. 安装依赖
 pip install -r requirements.txt
 ```
 
 ### 4.3 配置
 
 ```bash
+# 复制环境变量模板为本地 .env
 cp .env.example .env
 ```
 
-编辑 `.env`，填入自己的 API Key：
+编辑 `.env`，将 `DASHSCOPE_API_KEY` 替换为自己的阿里云百炼 API Key：
 
-```
-DASHSCOPE_API_KEY=填你的key
+```env
+DASHSCOPE_API_KEY=你的真实百炼API_Key
 MODEL_NAME=qwen-max
+DASHSCOPE_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode/v1
+TEMPERATURE=0.2
+MAX_TOOL_ROUNDS=5
 ```
 
-> ⚠️ **不要把真实 key 提交到仓库**。`.env` 已加入 `.gitignore`，仓库里只有 `.env.example`。
+> ⚠️ **切勿把真实 API Key 提交到 Git 仓库**。`.env` 已写入 `.gitignore`，仓库中仅保留不含真值的 `.env.example`。
 
 ### 4.4 运行
 
@@ -83,134 +87,158 @@ MODEL_NAME=qwen-max
 streamlit run app.py
 ```
 
-浏览器会自动打开（默认 http://localhost:8501）。
+启动后浏览器会自动打开 `http://localhost:8501`。首次启动时系统会自动创建 `data/labor_law.db` 并导入 32 条劳动法条文与 10 项合同风险规则，无需手工建表。
 
 ### 4.5 验证是否跑通
 
-【贴一段真实的运行输出或一张截图，方便老师对照。例如：
+1. **离线自动化测试验证**：运行 `pytest -v`，预期看到全部 13 条用例通过：
 
+```text
+============================= test session starts =============================
+platform win32 -- Python 3.12.10, pytest-9.2.0 -- .venv\Scripts\python.exe
+collecting ... collected 13 items
+
+tests/test_agent_mock.py::test_openai_compat_agent_full_tool_loop PASSED [  7%]
+tests/test_agent_mock.py::test_missing_api_key_raises_friendly_error PASSED [ 15%]
+tests/test_agent_mock.py::test_unknown_backend_raises PASSED             [ 23%]
+tests/test_database.py::test_init_and_seed_idempotent PASSED             [ 30%]
+tests/test_database.py::test_category_filter_and_reset PASSED            [ 38%]
+tests/test_database.py::test_query_logs_and_stats PASSED                 [ 46%]
+tests/test_tools.py::test_registry_has_expected_tools PASSED             [ 53%]
+tests/test_tools.py::test_search_law_kb_hit_and_miss PASSED              [ 61%]
+tests/test_tools.py::test_calc_compensation_severance PASSED             [ 69%]
+tests/test_tools.py::test_calc_compensation_overtime_and_double_wage PASSED [ 76%]
+tests/test_tools.py::test_calc_compensation_invalid_args PASSED          [ 84%]
+tests/test_tools.py::test_check_contract_risk PASSED                     [ 92%]
+tests/test_tools.py::test_registry_unknown_tool PASSED                   [100%]
+
+============================= 13 passed in 0.52s ==============================
 ```
-帮我算一下 (128*3)/4
-→ 计算结果是 96.0。
+
+2. **真实 API 端到端验证**：打开 Streamlit 页面点击「💰 违法辞退 2N 赔偿核算」，真实运行输出如下：
+
+```text
+tools=['search_law_kb', 'calc_compensation'] | hit_kb=True | latency=9315ms | tokens=3782 | cost=¥0.01148
+
+结论摘要：根据《中华人民共和国劳动合同法》第八十七条，您有权要求公司支付违法解除劳动合同的赔偿金，金额为 24,000 元人民币。
+法规依据 / 计算过程：
+- 《中华人民共和国劳动合同法》第八十七条（违法解除按第 47 条标准的二倍即 2N 支付赔偿金）
+- 计算过程：2N × 月薪 = 2 × 2.0 × 6000.00 = 24000.00 元
 ```
-】
 
 ---
 
 ## 五、目录结构
 
-```
-【项目名】/
-├── app.py                 # Streamlit 入口
-├── agents/
-│   ├── core.py            # 智能体核心（两种后端可切换）
-│   └── agent.yaml         # 【若用 ms_agent 后端则需要】
-├── tools/
-│   └── __init__.py        # 工具层：在这里加你的业务工具
-├── tests/
-│   └── test_tools.py      # 测试
-├── docs/
-│   ├── 架构设计.md         # 提交物 2
-│   └── AI协作披露.md       # 提交物 5
-├── .env.example
+```text
+labor-law-agent/
+├── app.py                      # Streamlit 主界面（问答体检页 + SQLite 统计看板页）
+├── agents/                     # 智能体编排与提示词
+│   ├── __init__.py
+│   ├── core.py                 # 双后端核心（OpenAICompatAgent / MsAgentAgent）、轨迹与成本估算
+│   ├── prompts.py              # 防幻觉系统提示词模板
+│   └── agent.yaml              # ModelScope-Agent (ms_agent) 配置文件
+├── db/                         # 本地 SQLite 数据库管理层
+│   ├── __init__.py
+│   └── database.py             # 建表、种子数据导入、脱敏日志写入与统计聚合
+├── data/                       # 种子语料（运行后自动生成 labor_law.db，已 gitignore）
+│   ├── laws.json               # 32 条高频劳动法与实习就业真实法条
+│   └── contract_rules.json     # 10 项常见霸王条款风险规则
+├── tools/                      # 业务工具与检索层
+│   ├── __init__.py             # Tool / ToolRegistry 与默认工具注册
+│   ├── rag.py                  # 轻量关键词 + 字符 2-gram TF-IDF 混合检索器
+│   └── labor_tools.py          # search_law_kb / calc_compensation / check_contract_risk
+├── tests/                      # 自动化单元测试套件
+│   ├── test_database.py
+│   ├── test_tools.py
+│   └── test_agent_mock.py
+├── docs/                       # 课程规范文档
+│   ├── 立项提案.md
+│   ├── 架构设计.md
+│   ├── AI协作披露.md
+│   └── 演示答辩大纲.md
+├── .env.example                # 环境变量配置模板（不含真实密钥）
+├── .gitignore
 ├── requirements.txt
 └── README.md
 ```
 
-【按你实际的项目改，并说明每个目录放什么。】
-
 ---
 
-## 六、使用指南（给用户看）
+## 六、使用指南
 
 ### 6.1 怎么用
 
-【分步骤说明。例如：第 1 步打开界面；第 2 步输入问题；第 3 步查看结果。】
+1. 启动 `streamlit run app.py` 后，确认左侧边栏显示「DASHSCOPE_API_KEY 已就绪」。
+2. 在「💬 法规问答与合同体检」标签页中，可直接点击顶部的 4 个快捷场景按钮体验核心闭环，或在底部输入框输入自己的劳动法问题、薪资与工龄。
+3. 如需审查实习协议或劳动合同，可直接粘贴条款文本，或展开「上传纯文本合同片段（.txt）」一键体检。
+4. 每次回答下方可展开「🔍 查看工具调用轨迹」与「📎 本次检索命中的法规依据」核验真实出处。
+5. 切换至「📊 数据库与调用分析看板」标签页，可查看累计调用次数、平均耗时、估算成本、工具调用频次分布以及按分类浏览 SQLite 法规库。
 
 ### 6.2 输入输出示例
 
-| 输入 | 输出 | 备注 |
-|---|---|---|
-| 【】 | 【】 | 【】 |
-| 【】 | 【】 | 【】 |
+| 输入 | 触发工具 | 输出摘要 | 备注 |
+|---|---|---|---|
+| 签了两年合同，试用期两个月，干了一个月主管口头辞退我不给补偿，合法吗？ | `search_law_kb` | 引用《劳动合同法》第 21 条、第 39 条、第 87 条，指出试用期无正当理由辞退违法且需说明理由 | 实测耗时约 11.8s，费用约 ¥0.011 |
+| 月薪 6000，干了 1 年 8 个月被无故辞退，能赔多少？ | `search_law_kb` + `calc_compensation` | 工龄折算 N=2，违法解除 2N = 24,000 元，附第 47 条与第 87 条出处 | 实测耗时约 9.3s，费用约 ¥0.011 |
+| 粘贴含“试用期不交社保、离职扣半个月工资、扣押身份证、放弃加班费”的协议 | `check_contract_risk` | 检出全部 5 项高风险条款，逐条列出对应法规与修改建议 | 实测耗时约 14.9s，费用约 ¥0.013 |
+| 《海洋环境保护法》第 88 条深海采矿罚款上限是多少？ | 无 / 检索 `hit=False` | 明确告知超出本地劳动法规库范围，拒绝编造并建议查阅官方文本 | 实测耗时约 3.7s，防幻觉验证 |
 
 ### 6.3 已知限制
 
-【如实写出当前版本的限制。例如：暂不支持多轮追问。有局限不扣分，隐瞒或演示时崩了才扣分。】
+1. **知识库覆盖范围有限**：当前收录 32 条高频劳动法与高校实习条款，未涵盖各省市地方性最低工资标准与裁审差异。
+2. **仅支持纯文本合同体检**：暂不支持扫描件 PDF 或图片的 OCR 识别，单次输入长度限制在 2000 字以内。
+3. **轻量词项检索局限**：当前采用 SQLite + 关键词/2-gram TF-IDF 混合打分，适合中小规模精准法规库；若语料扩展到数万条，需升级为稠密向量检索。
+4. **单机本地运行**：会话历史保存在内存 `st.session_state` 中，未做多用户账号隔离。
 
 ---
 
 ## 七、二次开发指南
 
-### 7.1 加一个新工具
+### 7.1 怎么加一个新功能
 
-骨架里已经有两个示例工具（`calculator`、`text_statistics`）。加自己的工具：
+- **新增业务工具**：在 `tools/labor_tools.py` 中编写函数 `def my_tool(args: Dict[str, Any]) -> Dict[str, Any]:`，随后在 `tools/__init__.py` 的 `build_default_registry()` 中调用 `registry.register(...)` 注册 Schema 即可被智能体自动发现。
+- **扩充法规或合同规则**：直接在 `data/laws.json` 或 `data/contract_rules.json` 中追加 JSON 条目，进入前端看板页点击「🔄 从 JSON 重建知识库」即可幂等生效。
 
-1. 在 `tools/__init__.py` 里写函数，第一个参数是 `args: dict`：
-
-```python
-def my_tool(args: Dict[str, Any]) -> Dict[str, Any]:
-    """一句话说明这个工具做什么、什么时候该调用它。
-
-    参数：xxx（类型），说明
-    """
-    ...
-```
-
-2. 在 `build_default_registry()` 里注册：
-
-```python
-registry.register(
-    my_tool,
-    name="my_tool",
-    description="一句话说明这个工具做什么、什么时候该调用它。",
-    parameters={
-        "type": "object",
-        "properties": {"xxx": {"type": "string", "description": "参数说明"}},
-        "required": ["xxx"],
-    },
-)
-```
-
-3. 重启应用，模型就能调用它了。
-
-> 工具的 `description` 决定模型**什么时候**调用它，写清楚触发条件比写实现更重要。
-
-### 7.2 换智能体后端
-
-侧边栏可切换：
-
-- `openai_compat`：OpenAI 兼容端点 + 自管 function calling 循环（依赖最少，**推荐先用它跑通**，对应课程第 07-08 讲）
-- `ms_agent`：ModelScope-Agent 框架（对应课程第 07 讲 Ch3），需要 `pip install ms-agent` 与 YAML 配置
-
-两条路实现同一个接口，**换后端不用改业务代码**。
-
-### 7.3 关键配置项
+### 7.2 关键配置项
 
 | 配置项 | 说明 | 默认值 |
 |---|---|---|
-| `DASHSCOPE_API_KEY` | 模型 API Key（必填） | 无 |
-| `MODEL_NAME` | 模型名 | `qwen-max` |
-| `DASHSCOPE_BASE_URL` | OpenAI 兼容端点 | `https://dashscope.aliyuncs.com/compatible-mode/v1` |
-| `TEMPERATURE` | 生成温度 | `0.3` |
-| `MAX_TOOL_ROUNDS` | 单次问答最多工具轮数 | `5` |
-| `SYSTEM_PROMPT` | 系统提示词 | 见 `agents/core.py` |
+| `DASHSCOPE_API_KEY` | 阿里云百炼 API Key（必填，存于 `.env`） | 无（必须配置） |
+| `MODEL_NAME` | 默认推理模型，可选 `qwen-max` / `qwen-plus` / `qwen-turbo` | `qwen-max` |
+| `DASHSCOPE_BASE_URL` | DashScope OpenAI 兼容端点地址 | `https://dashscope.aliyuncs.com/compatible-mode/v1` |
+| `TEMPERATURE` | 模型生成温度，越低越严谨 | `0.2` |
+| `MAX_TOOL_ROUNDS` | 单次问答最大工具调用轮数，防止死循环 | `5` |
+| `SQLITE_DB_PATH` | 自定义 SQLite 数据库文件路径（留空用默认路径） | `data/labor_law.db` |
+| `MS_AGENT_CONFIG` | ModelScope-Agent YAML 配置文件路径 | `./agents/agent.yaml` |
+
+### 7.3 依赖说明
+
+- **必须依赖**：`openai`、`dashscope`、`streamlit`、`pandas`、`numpy`、`requests`、`python-dotenv`、`pytest`（均在 `requirements.txt` 中）。
+- **可选依赖**：`ms-agent>=1.3.0`（仅当在界面将智能体后端切换为 `ms_agent` 时需要单独执行 `pip install ms-agent`）。
 
 ---
 
 ## 八、测试
 
+自动化测试套件位于 `tests/`，全程使用临时 SQLite 数据库与 Mock 模型客户端，**无需消耗真实 API 额度**即可一键运行：
+
 ```bash
 pytest -v
 ```
 
-【说明测试覆盖了什么。骨架自带的测试只覆盖工具层与配置层；请补充你自己的业务测试。】
+覆盖范围：
+- `tests/test_database.py`：SQLite 自动建表、幂等导入、分类筛选、日志写入与聚合统计；
+- `tests/test_tools.py`：法规库命中与库外拒答、N/N+1/2N/加班费/双倍工资计算、非法负数拦截、霸王条款扫描；
+- `tests/test_agent_mock.py`：多轮 Function Calling 工具循环、Token/成本统计、缺 Key 友好提示与非法后端拦截。
 
 ---
 
 ## 九、AI 协作披露（摘要）
 
-【完整版见 `docs/AI协作披露.md`，这里给摘要 + 链接。必须写，不要只写「本项目使用了 AI 辅助开发」。】
+本项目在开发过程中使用 Antigravity 与通义千问辅助完成代码骨架扩展、语料整理、测试用例编写与排错讨论，AI 初始生成代码约占总代码量的 68%，其余约 32% 为团队成员人工编写、重构与调优（包括修复 Windows 下 SQLite 连接未显式 `close()` 导致的 `WinError 32` 文件锁异常、调优检索拒答阈值至 `0.22` 以避免库外误召回、以及拦截 `.env.example` 误填密钥风险）。所有 AI 辅助生成的提交已在 Git 记录中标注 `AI:` 前缀。
+
+完整协作过程、代表性 Prompt 案例与成员签字确认请见 [docs/AI协作披露.md](docs/AI协作披露.md)。
 
 ---
 
@@ -218,11 +246,12 @@ pytest -v
 
 | 来源 | 用途 | 许可证 / 出处 |
 |---|---|---|
-| 【】 | 【】 | 【】 |
-
-> 直接复制他人项目必须在此标注并说明改动。
+| 课程《大模型应用开发》期末大作业项目骨架与版型包 | 双后端智能体接口基类、Streamlit 最小骨架与文档版型 | 课程教学提供 |
+| ModelScope-Agent（MS-Agent） | 智能体框架接入规范与 YAML 配置参考 | Apache-2.0（ModelScope 开源） |
+| 阿里云百炼 DashScope API | 大模型推理与 Function Calling 兼容端点 | 阿里云官方文档 |
+| 《中华人民共和国劳动法》《劳动合同法》等公开法规 | 本地知识库种子语料编写依据 | 国家公开法律法规文本 |
 
 ---
 
-**项目成员**：【姓名 1】、【姓名 2】、【姓名 3】
-**版本**：【v2.0】 **更新日期**：【】
+**项目成员**：待填：成员 A（组长）、待填：成员 B、待填：成员 C  
+**版本**：v2.0 **更新日期**：2026-12-09
