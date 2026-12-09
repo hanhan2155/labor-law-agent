@@ -10,9 +10,13 @@ env/
 .env
 *.db
 *.sqlite3
+dist/
+*.zip
 .env
 *.db
-*.sqlite3.local
+*.sqlite3
+dist/
+*.zip.local
 *.key
 
 # ===== 编辑器 =====

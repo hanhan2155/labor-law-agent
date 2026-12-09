@@ -79,3 +79,17 @@ def test_missing_api_key_raises_friendly_error():
 def test_unknown_backend_raises():
     with pytest.raises(AgentError):
         build_agent(backend="unknown_backend")
+
+
+def test_ms_agent_config_and_flatten():
+    agent = build_agent(backend="ms_agent", config=AgentConfig(api_key="sk-test-mock-key"))
+    assert agent.name == "ms_agent"
+    assert agent.agent_config_path.endswith("agent.yaml")
+
+    # 验证 _flatten 只提取最后一条 assistant 回复，不把 system/user 消息拼进去
+    fake_messages = [
+        SimpleNamespace(role="system", content="系统提示"),
+        SimpleNamespace(role="user", content="用户问题"),
+        SimpleNamespace(role="assistant", content="最终法律解答"),
+    ]
+    assert agent._flatten(fake_messages) == "最终法律解答"

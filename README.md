@@ -28,7 +28,7 @@
 | 层次 | 选型 | 版本 | 为什么选它 |
 |---|---|---|---|
 | 模型 | 阿里云百炼 DashScope（`qwen-max` / `qwen-plus` / `qwen-turbo`） | OpenAI 兼容端点 | 中文法律语义理解与 Function Calling 准确率高，支持按需切换低成本模型 |
-| 智能体框架 | ModelScope-Agent（`ms_agent.LLMAgent`）+ `OpenAICompatAgent` 双后端 | `openai>=1.30.0` / `ms-agent>=1.3.0`（可选） | 保留课程双后端统一接口，兼顾框架规范与现场演示稳定性 |
+| 智能体框架 | ModelScope-Agent（`ms_agent.agent.LLMAgent` + `Config.from_task`）+ `OpenAICompatAgent` 双后端 | `ms-agent>=1.3.0` / `openai>=1.30.0,<3.0.0` | 双后端均已实测跑通，兼顾 ModelScope-Agent 框架规范与多工具 Function Calling 灵活性 |
 | 数据库与检索 | SQLite3 + 纯 Python 关键词/2-gram TF-IDF 混合检索 | Python 3.12 内置 `sqlite3` | 零外部数据库进程部署，单文件同时支撑法规库、规则库与调用日志分析 |
 | 前端界面 | Streamlit | `streamlit>=1.28.0` | 原生支持对话流、折叠轨迹面板与 `pandas` 图表看板，开发效率高 |
 | 测试与工程 | pytest + Git | `pytest>=7.4.0` | 覆盖数据库、检索、工具与 Mock 智能体循环，离线即可秒级验证 |
@@ -152,6 +152,8 @@ labor-law-agent/
 │   ├── test_database.py
 │   ├── test_tools.py
 │   └── test_agent_mock.py
+├── scripts/                    # 工程辅助脚本
+│   └── pack_submission.py      # 安全打包脚本（仅打包 Git 追踪文件，拦截密钥泄露）
 ├── docs/                       # 课程规范文档
 │   ├── 立项提案.md
 │   ├── 架构设计.md
@@ -214,12 +216,15 @@ labor-law-agent/
 
 ### 7.3 依赖说明
 
-- **必须依赖**：`openai`、`dashscope`、`streamlit`、`pandas`、`numpy`、`requests`、`python-dotenv`、`pytest`（均在 `requirements.txt` 中）。
-- **可选依赖**：`ms-agent>=1.3.0`（仅当在界面将智能体后端切换为 `ms_agent` 时需要单独执行 `pip install ms-agent`）。
+- **全部核心依赖**（均在 `requirements.txt` 中自动安装）：`ms-agent>=1.3.0`、`openai>=1.30.0,<3.0.0`（锁定 `<3.0.0` 以避免 `openai 3.x` 的 `httpx2.Timeout` 与 `ms-agent 1.7.0` 冲突）、`dashscope`、`streamlit`、`pandas`、`numpy`、`requests`、`python-dotenv`、`pytest`。
+- **安全打包提交**：请使用内置打包脚本生成超星提交 ZIP，切勿直接右键压缩整个目录（以免误带 `.env` 密钥与 `.venv`）：
+  ```bash
+  python scripts/pack_submission.py
+  ```
 
 ---
 
-## 八、测试
+## 八、测试与团队提交映射
 
 自动化测试套件位于 `tests/`，全程使用临时 SQLite 数据库与 Mock 模型客户端，**无需消耗真实 API 额度**即可一键运行：
 
@@ -230,7 +235,15 @@ pytest -v
 覆盖范围：
 - `tests/test_database.py`：SQLite 自动建表、幂等导入、分类筛选、日志写入与聚合统计；
 - `tests/test_tools.py`：法规库命中与库外拒答、N/N+1/2N/加班费/双倍工资计算、非法负数拦截、霸王条款扫描；
-- `tests/test_agent_mock.py`：多轮 Function Calling 工具循环、Token/成本统计、缺 Key 友好提示与非法后端拦截。
+- `tests/test_agent_mock.py`：多轮 Function Calling 工具循环、`MsAgentAgent` 配置加载与回复抽取、缺 Key 友好提示与非法后端拦截。
+
+### 模块责任人 ↔ 对应 Git Commit 映射表
+
+| 成员 | 负责模块 | 对应核心文件 | 对应提交记录（Commit Hash） |
+|---|---|---|---|
+| 待填：成员 A（组长） | 智能体双后端、提示词与架构设计 | `agents/`、`docs/立项提案.md`、`docs/架构设计.md` | `0eb2ecb`、`73341a3`、本次 `ms-agent` 修复提交 |
+| 待填：成员 B | SQLite 法规库、业务工具层与单元测试 | `db/`、`data/`、`tools/`、`tests/` | `503d931`、`6594d5d`、`dc44cd3`、`551952b`（待成员 B 本人账号补充最终微调提交） |
+| 待填：成员 C | Streamlit 前端、数据看板与答辩文档 | `app.py`、`README.md`、`docs/AI协作披露.md`、`docs/演示答辩大纲.md` | `59d1c06`、`35f99b4`（待成员 C 本人账号补充最终微调提交） |
 
 ---
 

@@ -394,37 +394,57 @@ class MsAgentAgent(BaseAgent):
                     "缺少有效的 DASHSCOPE_API_KEY。请先在 .env 文件中填入阿里云百炼 API Key。"
                 )
             try:
-                from ms_agent import LLMAgent
+                from ms_agent.agent import LLMAgent
+                from ms_agent.config import Config
             except ImportError as exc:
                 raise AgentError(
-                    "当前环境未安装 ms-agent。请执行 pip install ms-agent，"
-                    "或在左侧边栏切换到 openai_compat 后端（推荐演示使用）。"
+                    "当前环境未安装 ms-agent。请执行 pip install -r requirements.txt，"
+                    "或在左侧边栏切换到 openai_compat 后端。"
                 ) from exc
-            kwargs: Dict[str, Any] = {}
-            if self.agent_config_path and os.path.exists(self.agent_config_path):
-                kwargs["config"] = self.agent_config_path
-            self._agent = LLMAgent(**kwargs)
+
+            if not self.agent_config_path or not os.path.exists(self.agent_config_path):
+                raise AgentError(f"未找到 MS-Agent 配置文件：{self.agent_config_path}")
+
+            # 官方规范：通过 Config.from_task 加载 DictConfig，再运行期注入脱敏环境变量
+            ms_cfg = Config.from_task(self.agent_config_path)
+            ms_cfg.llm.model = self.config.model
+            ms_cfg.llm.openai_base_url = self.config.base_url
+            ms_cfg.llm.openai_api_key = self.config.api_key
+            if hasattr(ms_cfg, "generation_config") and ms_cfg.generation_config is not None:
+                ms_cfg.generation_config.temperature = self.config.temperature
+            ms_cfg.max_chat_round = self.config.max_tool_rounds
+            self._agent = LLMAgent(config=ms_cfg, tag="labor-law-agent")
         return self._agent
 
     def available_tools(self) -> List[str]:
         return self.registry.names()
 
     def _flatten(self, result: Any) -> str:
+        """从 MS-Agent 返回的消息列表中提取最终 assistant 回复。"""
         if result is None:
             return ""
         if isinstance(result, str):
             return result
-        chunks: List[str] = []
+        assistant_chunks: List[str] = []
+        fallback_chunks: List[str] = []
         try:
             for message in result:
+                role = getattr(message, "role", None)
                 content = getattr(message, "content", None)
-                if content is None and isinstance(message, dict):
-                    content = message.get("content")
+                if isinstance(message, dict):
+                    role = message.get("role", role)
+                    content = message.get("content", content)
                 if content:
-                    chunks.append(str(content))
+                    text = str(content).strip()
+                    if role == "assistant":
+                        assistant_chunks.append(text)
+                    else:
+                        fallback_chunks.append(text)
         except TypeError:
             return str(result)
-        return "\n".join(chunks) if chunks else str(result)
+        if assistant_chunks:
+            return assistant_chunks[-1]
+        return "\n".join(fallback_chunks) if fallback_chunks else str(result)
 
     def ask_with_trace(
         self,
