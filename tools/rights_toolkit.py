@@ -340,6 +340,9 @@ def generate_rights_plan(args: Dict[str, Any]) -> Dict[str, Any]:
 
     claims = template.get("claims", [])
     facts = _clean_text(args.get("facts")) or template.get("facts_template", "")
+    facts_text = _fill(facts, {**PLACEHOLDER_DEFAULTS, **profile, "today": today}).strip()
+    if facts_text and facts_text[-1] not in "。！？.!?":
+        facts_text += "。"
     plan: Dict[str, Any] = {
         "dispute_id": template["id"],
         "dispute_name": template["name"],
@@ -355,7 +358,7 @@ def generate_rights_plan(args: Dict[str, Any]) -> Dict[str, Any]:
         "key_laws": template.get("key_laws", []),
         "tips": template.get("tips", []),
         "laws_short": template.get("laws_short", ""),
-        "facts": _fill(facts, {**PLACEHOLDER_DEFAULTS, **profile, "today": today}),
+        "facts": facts_text,
         "disclaimer": load_rights_templates(args.get("_templates_path")).get("disclaimer", ""),
     }
 

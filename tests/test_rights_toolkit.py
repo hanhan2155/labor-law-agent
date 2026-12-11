@@ -41,6 +41,15 @@ def test_generate_plan_by_id():
     assert [doc["title"] for doc in plan["documents"]] == ["工资催告函", "劳动仲裁申请书"]
     assert plan["key_laws"] and plan["tips"] and plan["next_action"]
 
+    # 使用默认事实模板时，入职日期在事实段只应出现一次（避免“申请人于X入职…又于X入职”重复）
+    plan2 = generate_rights_plan(
+        {"dispute_type": "试用期不交社保", "name": "测试同学", "start_date": "2024-08-01"}
+    )
+    md2 = render_document("arbitration_application", build_document_context(plan2))["content"]
+    fact_line = next(line for line in md2.splitlines() if line.startswith("申请人于"))
+    assert fact_line.count("2024-08-01") == 1
+    assert plan2["facts"].endswith("。")
+
 
 def test_generate_plan_by_alias():
     cases = {
