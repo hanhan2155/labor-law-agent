@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 import sys
+import time
 from typing import Any, Dict, List
 
 import pandas as pd
@@ -27,6 +28,14 @@ from db.database import (  # noqa: E402
     reset_knowledge_base,
 )
 from tools import build_default_registry  # noqa: E402
+from tools.rights_toolkit import (  # noqa: E402
+    build_document_context,
+    export_plan_markdown,
+    generate_rights_plan,
+    list_dispute_types,
+    render_document,
+    to_plain_text,
+)
 
 load_dotenv()
 init_db()
@@ -52,6 +61,10 @@ DEMO_PROMPTS = {
     ),
     "🛡️ 库外问题防幻觉测试": (
         "请问《海洋环境保护法》第 88 条关于深海采矿倾倒废弃物的罚款上限是多少？"
+    ),
+    "🧭 维权清单与文书生成": (
+        "我月薪 6000 元，2024 年 8 月入职，2026 年 10 月被公司无故辞退，只有主管口头通知、没有任何书面文件，"
+        "也没给补偿。请帮我算清赔偿，再生成维权行动清单、证据清单和仲裁申请书草稿。"
     ),
 }
 
@@ -213,9 +226,13 @@ def _handle_user_prompt(prompt: str) -> None:
 
 # ---- 主页面标题与双标签页 ----
 st.title("⚖️ 职法通 · 大学生实习与就业劳动法规助手")
-st.caption("本地 SQLite 法规检索（防幻觉）｜ 经济补偿与加班费精准核算 ｜ 实习协议霸王条款体检")
+st.caption(
+    "本地 SQLite 法规检索（防幻觉）｜ 经济补偿与加班费精准核算 ｜ 实习协议霸王条款体检 ｜ 维权清单与文书草稿"
+)
 
-tab_chat, tab_db = st.tabs(["💬 法规问答与合同体检", "📊 数据库与调用分析看板"])
+tab_chat, tab_rights, tab_db = st.tabs(
+    ["💬 法规问答与合同体检", "🧭 维权行动落地", "📊 数据库与调用分析看板"]
+)
 
 with tab_chat:
     st.markdown("**快捷演示场景（点击直接发起实时推理）：**")
@@ -312,3 +329,182 @@ with tab_db:
             ]
         )
         st.dataframe(rules_df, use_container_width=True, hide_index=True)
+
+# ---- 标签页 3：维权行动落地（第 4 个业务工具，纯本地规则引擎）----
+with tab_rights:
+    st.subheader("🧭 维权行动清单与文书草稿生成")
+    st.caption(
+        "输入纠纷类型即可生成「证据清单 + 维权步骤时间线 + 文书草稿」。"
+        "本页由本地规则引擎 `generate_rights_plan` 计算，不调用大模型、不消耗 API 额度，断网也能演示。"
+    )
+
+    dispute_options = {item["name"]: item for item in list_dispute_types()}
+
+    with st.form("rights_plan_form"):
+        col_a, col_b = st.columns(2)
+        dispute_name = col_a.selectbox(
+            "① 纠纷类型", list(dispute_options.keys()), help="支持无故辞退、拖欠工资、试用期不交社保、未签合同、加班费、实习协议、押金扣押证件等"
+        )
+        city = col_b.text_input("所在城市（可选）", placeholder="如：南京，用于提示当地仲裁机构")
+        applicant = col_a.text_input("你的姓名（可选，写入文书）", placeholder="如：方昊阳")
+        company = col_b.text_input("公司 / 单位全称（可选）", placeholder="如：某某科技有限公司")
+        salary = col_a.number_input("月工资（元，可选）", min_value=0.0, step=500.0, value=6000.0)
+        claim_amount = col_b.number_input(
+            "主张金额（元，可选）", min_value=0.0, step=500.0, help="可先在左侧对话页用赔偿计算器算出 2N，再填到这里"
+        )
+        start_date = col_a.text_input("入职日期（可选）", placeholder="2024-08-01")
+        end_date = col_b.text_input("离职 / 纠纷发生日期（可选）", placeholder="2026-10-20")
+        facts = st.text_area(
+            "事实经过（可选，填写后会替换文书中的通用表述）",
+            height=90,
+            placeholder="如：10 月 20 日主管口头通知我明天不用来上班，未出具书面通知，也未支付补偿。",
+        )
+        submitted = st.form_submit_button(
+            "🚀 生成维权行动清单与文书草稿", type="primary", use_container_width=True
+        )
+
+    if submitted:
+        started = time.perf_counter()
+        try:
+            plan = generate_rights_plan(
+                {
+                    "dispute_type": dispute_options[dispute_name]["id"],
+                    "name": applicant,
+                    "company": company,
+                    "city": city,
+                    "monthly_salary": salary or None,
+                    "claim_amount": claim_amount or None,
+                    "start_date": start_date,
+                    "end_date": end_date,
+                    "facts": facts,
+                }
+            )
+            latency = int((time.perf_counter() - started) * 1000)
+            plan["_latency_ms"] = latency
+            st.session_state.rights_plan = plan
+            insert_query_log(
+                {
+                    "backend": "rule_engine",
+                    "model": "rights_templates@1.0",
+                    "question_preview": f"[维权清单] {dispute_name}",
+                    "tools_used": ["generate_rights_plan"],
+                    "hit_kb": True,
+                    "latency_ms": latency,
+                    "estimated_tokens": 0,
+                    "estimated_cost_cny": 0.0,
+                    "status": "ok",
+                }
+            )
+        except ValueError as exc:
+            st.session_state.rights_plan = None
+            st.error(f"生成失败：{exc}")
+
+    plan = st.session_state.get("rights_plan")
+    if plan:
+        stats = plan["stats"]
+        st.success(f"已生成「{plan['dispute_name']}」维权行动清单")
+        k1, k2, k3, k4 = st.columns(4)
+        k1.metric("证据条目", f"{stats['evidence_items']} 项", f"{stats['evidence_groups']} 个分组")
+        k2.metric("维权步骤", f"{stats['timeline_steps']} 步", "协商 → 12333 → 仲裁 → 诉讼")
+        k3.metric("可主张权利", f"{stats['claims']} 项", "含金额参考与法条依据")
+        k4.metric("文书草稿", f"{stats['documents']} 份", ".md / .txt 可下载")
+        st.caption(
+            f"匹配方式：{plan['matched_by']}（{plan['matched_keyword']}）｜ "
+            f"规则引擎耗时 {plan.get('_latency_ms', 0)} ms ｜ 大模型调用 0 次"
+        )
+
+        st.markdown("#### ① 可以主张的权利")
+        for idx, claim in enumerate(plan["claims"], start=1):
+            st.markdown(f"{idx}. **{claim['item']}** ｜ 依据：{claim['basis']} ｜ 金额参考：{claim['amount_hint']}")
+
+        st.markdown("#### ② 标准化证据清单（按分组逐项打勾收集）")
+        for group in plan["evidence"]:
+            with st.expander(
+                f"【{group['priority']}】{group['group']}（{len(group['items'])} 项）", expanded=False
+            ):
+                for idx, item in enumerate(group["items"], start=1):
+                    st.markdown(f"- [ ] {idx}. {item}")
+                st.caption(f"为什么要收集：{group['why']}")
+
+        st.markdown("#### ③ 维权步骤时间线")
+        timeline_df = pd.DataFrame(
+            [
+                {
+                    "步骤": step["step"],
+                    "阶段": step["stage"],
+                    "时间要求": step["timing"],
+                    "对接渠道": step["channel"],
+                    "关键动作": "；".join(step["actions"]),
+                    "法律依据": step["law_ref"],
+                    "阶段产出": step["output"],
+                }
+                for step in plan["timeline"]
+            ]
+        )
+        st.dataframe(timeline_df, use_container_width=True, hide_index=True)
+
+        col_law, col_tip = st.columns(2)
+        with col_law:
+            st.markdown("**核心法条**")
+            for law in plan["key_laws"]:
+                st.markdown(f"- **{law['law']}{law['article']}**：{law['point']}")
+        with col_tip:
+            st.markdown("**行动提示**")
+            for tip in plan["tips"]:
+                st.markdown(f"- {tip}")
+
+        st.markdown("#### ④ 一键下载文书草稿（.md / .txt）")
+        context = build_document_context(plan)
+        if plan["documents"]:
+            for doc in plan["documents"]:
+                md_file = render_document(doc["doc_type"], context, fmt="md")
+                txt_file = render_document(doc["doc_type"], context, fmt="txt")
+                col_md, col_txt = st.columns(2)
+                col_md.download_button(
+                    f"⬇️ 下载《{doc['title']}》（.md）",
+                    data=md_file["content"].encode("utf-8"),
+                    file_name=md_file["filename"],
+                    mime=md_file["mime"],
+                    use_container_width=True,
+                    key=f"dl_md_{doc['doc_type']}",
+                )
+                col_txt.download_button(
+                    f"⬇️ 下载《{doc['title']}》（.txt）",
+                    data=txt_file["content"].encode("utf-8"),
+                    file_name=txt_file["filename"],
+                    mime=txt_file["mime"],
+                    use_container_width=True,
+                    key=f"dl_txt_{doc['doc_type']}",
+                )
+        else:
+            st.info(
+                "该纠纷类型属于民事合同争议（在校实习一般不构成劳动关系），"
+                "不生成劳动仲裁申请书，请下载下方完整方案用于与学校就业中心、单位协商或提起民事诉讼。"
+            )
+
+        plan_md = export_plan_markdown(plan)
+        plan_txt = to_plain_text(plan_md["content"])
+        col_plan_md, col_plan_txt = st.columns(2)
+        col_plan_md.download_button(
+            "📦 下载完整维权方案（.md）",
+            data=plan_md["content"].encode("utf-8"),
+            file_name=plan_md["filename"],
+            mime=plan_md["mime"],
+            use_container_width=True,
+            key="dl_plan_md",
+        )
+        col_plan_txt.download_button(
+            "📦 下载完整维权方案（.txt）",
+            data=plan_txt.encode("utf-8"),
+            file_name=plan_md["filename"].replace(".md", ".txt"),
+            mime="text/plain; charset=utf-8",
+            use_container_width=True,
+            key="dl_plan_txt",
+        )
+
+        st.warning(plan["disclaimer"])
+    else:
+        st.info(
+            "填写上方表单后点击生成：系统会输出标准化证据清单、协商→12333→劳动仲裁的步骤时间线，"
+            "以及可直接编辑提交的《工资催告函》《劳动仲裁申请书》草稿。"
+        )

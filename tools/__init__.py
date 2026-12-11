@@ -1,10 +1,11 @@
 """工具层注册表与默认业务工具组装。
 
 保留课程项目骨架的 Tool / ToolRegistry / ToolError 接口，
-在此基础上注册职法通三个垂直业务工具：
+在此基础上注册职法通四个垂直业务工具：
 - search_law_kb：本地 SQLite 劳动法规检索
 - calc_compensation：经济补偿 / 赔偿金 / 加班费 / 未签合同双倍工资计算
 - check_contract_risk：实习协议与劳动合同霸王条款排查
+- generate_rights_plan：维权行动清单、证据清单、时间线与文书草稿生成（第 4 位成员模块）
 """
 
 from __future__ import annotations
@@ -101,6 +102,7 @@ class ToolRegistry:
 def build_default_registry() -> ToolRegistry:
     """构造默认业务工具注册表。"""
     from tools.labor_tools import calc_compensation, check_contract_risk, search_law_kb
+    from tools.rights_toolkit import generate_rights_plan
 
     registry = ToolRegistry()
 
@@ -202,6 +204,44 @@ def build_default_registry() -> ToolRegistry:
                 },
             },
             "required": ["contract_text"],
+        },
+    )
+
+    registry.register(
+        generate_rights_plan,
+        name="generate_rights_plan",
+        description=(
+            "根据劳动纠纷类型生成「维权行动清单」：标准化证据清单（劳动关系/工资标准/事实证据/催告记录，"
+            "标注必需与加分）、维权步骤时间线（书面协商 → 12333 与劳动监察投诉 → 劳动仲裁 → 诉讼与执行），"
+            "并附《工资催告函》《劳动仲裁申请书》文书草稿。"
+            "凡用户询问“接下来怎么维权 / 要准备哪些证据 / 怎么写仲裁申请书 / 去哪个部门投诉”时必须调用。"
+            "建议先调用 search_law_kb 确认法条、调用 calc_compensation 算出赔偿金额，"
+            "再把金额作为 claim_amount 传入本工具，形成“查法条 → 算赔偿 → 审合同 → 维权落地”闭环。"
+        ),
+        parameters={
+            "type": "object",
+            "properties": {
+                "dispute_type": {
+                    "type": "string",
+                    "description": (
+                        "纠纷类型或用户原话，如 无故辞退 / 拖欠工资 / 试用期不交社保 / 未签劳动合同 / "
+                        "强制加班不给加班费 / 实习协议违约 / 收取押金扣押证件"
+                    ),
+                },
+                "name": {"type": "string", "description": "申请人姓名（用于文书草稿，可选）"},
+                "company": {"type": "string", "description": "用人单位全称（可选）"},
+                "city": {"type": "string", "description": "所在城市，用于提示当地仲裁机构（可选）"},
+                "position": {"type": "string", "description": "岗位名称（可选）"},
+                "monthly_salary": {"type": "number", "description": "月工资（元，可选）"},
+                "claim_amount": {
+                    "type": "number",
+                    "description": "主张金额（元，可选）。请优先填入 calc_compensation 算出的金额",
+                },
+                "start_date": {"type": "string", "description": "入职日期，如 2024-08-01（可选）"},
+                "end_date": {"type": "string", "description": "离职或纠纷发生日期（可选）"},
+                "facts": {"type": "string", "description": "事实经过补充说明（可选，用于替换文书中的通用表述）"},
+            },
+            "required": ["dispute_type"],
         },
     )
 

@@ -4,7 +4,7 @@
 
 ## 一、项目简介
 
-「职法通」是一款面向在校大学生与应届毕业生的劳动法规智能体应用，聚焦实习协议、试用期权益、无故辞退补偿与加班费核算等高频痛点。系统基于课程提供的 ModelScope-Agent 双后端项目骨架开发，接入阿里云百炼 DashScope 大模型与本地 SQLite 法规数据库，通过“法条检索 + 确定性工具计算 + 霸王条款排查”有效抑制大模型编造法条编号和算术出错的问题，并提供脱敏审计日志与成本统计看板。
+「职法通」是一款面向在校大学生与应届毕业生的劳动法规智能体应用，聚焦实习协议、试用期权益、无故辞退补偿与加班费核算等高频痛点。系统基于课程提供的 ModelScope-Agent 双后端项目骨架开发，接入阿里云百炼 DashScope 大模型与本地 SQLite 法规数据库，通过“法条检索 + 确定性工具计算 + 霸王条款排查 + 维权落地清单”有效抑制大模型编造法条编号和算术出错的问题，并提供脱敏审计日志与成本统计看板。
 
 ---
 
@@ -20,6 +20,14 @@
 
 - [x] **SQLite 问答审计日志与数据统计看板**（结合数据科学与大数据技术专业特色）：每次问答的耗时、调用工具、Token 消耗与估算成本自动写入 SQLite `query_logs` 表，在前端第二标签页实时展示 KPI 卡片、工具调用频次柱状图、脱敏审计日志与法规库分类浏览器。
 - [x] **工具调用轨迹与法规依据可视化**：每条回答下方可折叠查看工具入参、原始返回 JSON 与检索命中的法条原文，便于现场答辩展示智能体决策链路。
+
+### 第 4 位成员独立模块（v2.1 新增，负责人：方昊阳）
+
+- [x] **维权行动清单与文书草稿生成**：新增第 4 个业务工具 `generate_rights_plan`。用户在查完法条、算完赔偿后，输入纠纷类型（无故辞退 / 拖欠工资 / 试用期不交社保 / 未签劳动合同 / 加班费 / 实习协议违约 / 押金扣押证件），系统自动输出：
+  - **标准化证据清单**：按“劳动关系、工资标准、事实证据、催告记录”分组，逐项标注「必需 / 加分」并说明取证理由；
+  - **维权步骤时间线**：书面协商 → 12333 与劳动保障监察投诉 → 劳动仲裁 → 诉讼与执行，每步给出时间要求、对接渠道、关键动作与法条依据；
+  - **文书草稿一键下载**：《工资催告函》《劳动仲裁申请书》支持 `.md` / `.txt` 双格式导出，并可从「🧭 维权行动落地」标签页下载完整方案。
+  - 该模块为纯本地规则引擎（`data/rights_templates.json` + `tools/rights_toolkit.py`），**不调用大模型、零外部依赖、离线可用**，单次生成平均 0.09 ms，把“查法条 → 算赔偿 → 审合同”升级为“查 → 算 → 审 → 维权落地”的完整闭环。
 
 ---
 
@@ -91,28 +99,39 @@ streamlit run app.py
 
 ### 4.5 验证是否跑通
 
-1. **离线自动化测试验证**：运行 `pytest -v`，预期看到全部 13 条用例通过：
+1. **离线自动化测试验证**：运行 `pytest -v`，预期看到全部 24 条用例通过：
 
 ```text
 ============================= test session starts =============================
 platform win32 -- Python 3.12.10, pytest-9.2.0 -- .venv\Scripts\python.exe
-collecting ... collected 13 items
+collecting ... collected 24 items
 
-tests/test_agent_mock.py::test_openai_compat_agent_full_tool_loop PASSED [  7%]
-tests/test_agent_mock.py::test_missing_api_key_raises_friendly_error PASSED [ 15%]
-tests/test_agent_mock.py::test_unknown_backend_raises PASSED             [ 23%]
-tests/test_database.py::test_init_and_seed_idempotent PASSED             [ 30%]
-tests/test_database.py::test_category_filter_and_reset PASSED            [ 38%]
-tests/test_database.py::test_query_logs_and_stats PASSED                 [ 46%]
-tests/test_tools.py::test_registry_has_expected_tools PASSED             [ 53%]
-tests/test_tools.py::test_search_law_kb_hit_and_miss PASSED              [ 61%]
-tests/test_tools.py::test_calc_compensation_severance PASSED             [ 69%]
-tests/test_tools.py::test_calc_compensation_overtime_and_double_wage PASSED [ 76%]
-tests/test_tools.py::test_calc_compensation_invalid_args PASSED          [ 84%]
-tests/test_tools.py::test_check_contract_risk PASSED                     [ 92%]
+tests/test_agent_mock.py::test_openai_compat_agent_full_tool_loop PASSED [  4%]
+tests/test_agent_mock.py::test_missing_api_key_raises_friendly_error PASSED [  8%]
+tests/test_agent_mock.py::test_unknown_backend_raises PASSED             [ 12%]
+tests/test_agent_mock.py::test_ms_agent_config_and_flatten PASSED        [ 16%]
+tests/test_database.py::test_init_and_seed_idempotent PASSED             [ 20%]
+tests/test_database.py::test_category_filter_and_reset PASSED            [ 25%]
+tests/test_database.py::test_query_logs_and_stats PASSED                 [ 29%]
+tests/test_rights_toolkit.py::test_registry_registers_rights_tool PASSED [ 33%]
+tests/test_rights_toolkit.py::test_generate_plan_by_id PASSED            [ 37%]
+tests/test_rights_toolkit.py::test_generate_plan_by_alias PASSED         [ 41%]
+tests/test_rights_toolkit.py::test_unknown_dispute_raises_with_options PASSED [ 45%]
+tests/test_rights_toolkit.py::test_invalid_amount_rejected PASSED        [ 50%]
+tests/test_rights_toolkit.py::test_render_document_md_and_txt PASSED     [ 54%]
+tests/test_rights_toolkit.py::test_plan_markdown_has_three_sections PASSED [ 58%]
+tests/test_rights_toolkit.py::test_to_plain_text_strips_markup PASSED    [ 62%]
+tests/test_rights_toolkit.py::test_templates_integrity PASSED            [ 66%]
+tests/test_rights_toolkit.py::test_registry_call_returns_json_and_friendly_error PASSED [ 70%]
+tests/test_tools.py::test_registry_has_expected_tools PASSED             [ 75%]
+tests/test_tools.py::test_search_law_kb_hit_and_miss PASSED              [ 79%]
+tests/test_tools.py::test_calc_compensation_severance PASSED             [ 83%]
+tests/test_tools.py::test_calc_compensation_overtime_and_double_wage PASSED [ 87%]
+tests/test_tools.py::test_calc_compensation_invalid_args PASSED          [ 91%]
+tests/test_tools.py::test_check_contract_risk PASSED                     [ 95%]
 tests/test_tools.py::test_registry_unknown_tool PASSED                   [100%]
 
-============================= 13 passed in 0.52s ==============================
+============================= 24 passed in 0.65s ==============================
 ```
 
 2. **真实 API 端到端验证**：打开 Streamlit 页面点击「💰 违法辞退 2N 赔偿核算」，真实运行输出如下：
@@ -132,7 +151,7 @@ tools=['search_law_kb', 'calc_compensation'] | hit_kb=True | latency=9315ms | to
 
 ```text
 labor-law-agent/
-├── app.py                      # Streamlit 主界面（问答体检页 + SQLite 统计看板页）
+├── app.py                      # Streamlit 主界面（问答体检页 + 维权落地页 + SQLite 统计看板页）
 ├── agents/                     # 智能体编排与提示词
 │   ├── __init__.py
 │   ├── core.py                 # 双后端核心（OpenAICompatAgent / MsAgentAgent）、轨迹与成本估算
@@ -143,15 +162,18 @@ labor-law-agent/
 │   └── database.py             # 建表、种子数据导入、脱敏日志写入与统计聚合
 ├── data/                       # 种子语料（运行后自动生成 labor_law.db，已 gitignore）
 │   ├── laws.json               # 32 条高频劳动法与实习就业真实法条
-│   └── contract_rules.json     # 10 项常见霸王条款风险规则
+│   ├── contract_rules.json     # 10 项常见霸王条款风险规则
+│   └── rights_templates.json   # 7 类劳动纠纷的维权证据/时间线模板 + 3 份文书草稿模板（v2.1 新增）
 ├── tools/                      # 业务工具与检索层
-│   ├── __init__.py             # Tool / ToolRegistry 与默认工具注册
+│   ├── __init__.py             # Tool / ToolRegistry 与默认工具注册（4 个业务工具）
 │   ├── rag.py                  # 轻量关键词 + 字符 2-gram TF-IDF 混合检索器
-│   └── labor_tools.py          # search_law_kb / calc_compensation / check_contract_risk
+│   ├── labor_tools.py          # search_law_kb / calc_compensation / check_contract_risk
+│   └── rights_toolkit.py       # generate_rights_plan：维权清单、证据清单、时间线与文书渲染（v2.1 新增）
 ├── tests/                      # 自动化单元测试套件
 │   ├── test_database.py
 │   ├── test_tools.py
-│   └── test_agent_mock.py
+│   ├── test_agent_mock.py
+│   └── test_rights_toolkit.py  # 维权模块用例（7 类纠纷匹配、文书渲染、模板完整性，v2.1 新增）
 ├── scripts/                    # 工程辅助脚本
 │   └── pack_submission.py      # 安全打包脚本（仅打包 Git 追踪文件，拦截密钥泄露）
 ├── docs/                       # 课程规范文档
@@ -172,10 +194,11 @@ labor-law-agent/
 ### 6.1 怎么用
 
 1. 启动 `streamlit run app.py` 后，确认左侧边栏显示「DASHSCOPE_API_KEY 已就绪」。
-2. 在「💬 法规问答与合同体检」标签页中，可直接点击顶部的 4 个快捷场景按钮体验核心闭环，或在底部输入框输入自己的劳动法问题、薪资与工龄。
+2. 在「💬 法规问答与合同体检」标签页中，可直接点击顶部的 5 个快捷场景按钮体验核心闭环，或在底部输入框输入自己的劳动法问题、薪资与工龄。
 3. 如需审查实习协议或劳动合同，可直接粘贴条款文本，或展开「上传纯文本合同片段（.txt）」一键体检。
 4. 每次回答下方可展开「🔍 查看工具调用轨迹」与「📎 本次检索命中的法规依据」核验真实出处。
-5. 切换至「📊 数据库与调用分析看板」标签页，可查看累计调用次数、平均耗时、估算成本、工具调用频次分布以及按分类浏览 SQLite 法规库。
+5. 切换至「🧭 维权行动落地」标签页：选择纠纷类型、填写姓名/单位/月薪/日期（均可留空），点击「生成维权行动清单」，即可查看证据清单、维权时间线与核心法条，并通过按钮下载《工资催告函》《劳动仲裁申请书》的 `.md` / `.txt` 草稿。**该页完全离线运行，不消耗 API 额度，适合答辩时稳定演示。**
+6. 切换至「📊 数据库与调用分析看板」标签页，可查看累计调用次数、平均耗时、估算成本、工具调用频次分布（含 `generate_rights_plan`）以及按分类浏览 SQLite 法规库。
 
 ### 6.2 输入输出示例
 
@@ -185,6 +208,9 @@ labor-law-agent/
 | 月薪 6000，干了 1 年 8 个月被无故辞退，能赔多少？ | `search_law_kb` + `calc_compensation` | 工龄折算 N=2，违法解除 2N = 24,000 元，附第 47 条与第 87 条出处 | 实测耗时约 9.3s，费用约 ¥0.011 |
 | 粘贴含“试用期不交社保、离职扣半个月工资、扣押身份证、放弃加班费”的协议 | `check_contract_risk` | 检出全部 5 项高风险条款，逐条列出对应法规与修改建议 | 实测耗时约 14.9s，费用约 ¥0.013 |
 | 《海洋环境保护法》第 88 条深海采矿罚款上限是多少？ | 无 / 检索 `hit=False` | 明确告知超出本地劳动法规库范围，拒绝编造并建议查阅官方文本 | 实测耗时约 3.7s，防幻觉验证 |
+| 我月薪 6000，2024 年 8 月入职，2026 年 10 月被无故辞退，只有口头通知，怎么维权？ | `search_law_kb` + `calc_compensation` + `generate_rights_plan` | 先算出 2N 赔偿金，再输出 5 组共 23 项证据清单、6 步维权时间线（协商 → 12333/监察 → 仲裁 → 诉讼），并附工资催告函与仲裁申请书草稿 | 规则引擎耗时约 2ms，无额外 API 成本 |
+| 公司拖欠我三个月工资，一直说下个月发 | `generate_rights_plan` | 生成欠薪类证据清单（工资流水/欠条/催讨记录）、6 步时间线，含「支付令」可选路径与加付赔偿金提示 | 支持 .md / .txt 一键导出 |
+| 入职时交了 2000 元押金还扣押了身份证 | `generate_rights_plan` | 列出押金收据、证件交接单等取证要点，时间线含劳动监察投诉与报警处理，并提示第 84 条 500–2000 元处罚标准 | 覆盖学生高频入职陷阱 |
 
 ### 6.3 已知限制
 
@@ -192,6 +218,7 @@ labor-law-agent/
 2. **仅支持纯文本合同体检**：暂不支持扫描件 PDF 或图片的 OCR 识别，单次输入长度限制在 2000 字以内。
 3. **轻量词项检索局限**：当前采用 SQLite + 关键词/2-gram TF-IDF 混合打分，适合中小规模精准法规库；若语料扩展到数万条，需升级为稠密向量检索。
 4. **单机本地运行**：会话历史保存在内存 `st.session_state` 中，未做多用户账号隔离。
+5. **维权模板为全国通用口径**：`data/rights_templates.json` 按《劳动法》《劳动合同法》《社会保险法》《劳动争议调解仲裁法》等全国性规定整理，未细分各省市最低工资标准、社保缴费基数与地方仲裁立案材料差异；文书草稿中的当事人信息、金额与事实经过仍需用户核对后手工补填，暂不支持 Word/PDF 导出。
 
 ---
 
@@ -201,6 +228,7 @@ labor-law-agent/
 
 - **新增业务工具**：在 `tools/labor_tools.py` 中编写函数 `def my_tool(args: Dict[str, Any]) -> Dict[str, Any]:`，随后在 `tools/__init__.py` 的 `build_default_registry()` 中调用 `registry.register(...)` 注册 Schema 即可被智能体自动发现。
 - **扩充法规或合同规则**：直接在 `data/laws.json` 或 `data/contract_rules.json` 中追加 JSON 条目，进入前端看板页点击「🔄 从 JSON 重建知识库」即可幂等生效。
+- **新增一类维权纠纷模板**：在 `data/rights_templates.json` 的 `disputes` 数组追加一个对象（需含 `id`、`name`、`aliases`、`claims`、`evidence`、`timeline`、`key_laws`、`tips`、`documents`），前端下拉框与 `generate_rights_plan` 会自动识别，无需改动代码；新增文书模板则在同一文件的 `documents` 中增加键值，并在纠纷的 `documents` 数组里引用。
 
 ### 7.2 关键配置项
 
@@ -235,6 +263,7 @@ pytest -v
 覆盖范围：
 - `tests/test_database.py`：SQLite 自动建表、幂等导入、分类筛选、日志写入与聚合统计；
 - `tests/test_tools.py`：法规库命中与库外拒答、N/N+1/2N/加班费/双倍工资计算、非法负数拦截、霸王条款扫描；
+- `tests/test_rights_toolkit.py`：第 4 个工具注册与 Schema、7 类纠纷的 id/口语别名匹配、证据与时间线输出、文书 `.md`/`.txt` 渲染与占位符填充、模板库完整性校验、非法金额拦截与未知纠纷友好报错；
 - `tests/test_agent_mock.py`：多轮 Function Calling 工具循环、`MsAgentAgent` 配置加载与回复抽取、缺 Key 友好提示与非法后端拦截。
 
 ### 模块责任人 ↔ 对应 Git Commit 映射表
@@ -244,12 +273,13 @@ pytest -v
 | 郭宇涵（组长，202408384209） | 智能体双后端、提示词与架构设计 | `agents/`、`docs/立项提案.md`、`docs/架构设计.md` | `0eb2ecb`、`73341a3`、`a39adb6`、`477f375` |
 | 张呈博（202408384242） | SQLite 法规库、业务工具层与单元测试 | `db/`、`data/`、`tools/`、`tests/` | `503d931`、`6594d5d`、`dc44cd3`、`551952b`（成员本人账号复核提交后补充最终 hash） |
 | 饶天宇（202408384231） | Streamlit 前端、数据看板与答辩文档 | `app.py`、`README.md`、`docs/AI协作披露.md`、`docs/演示答辩大纲.md` | `59d1c06`、`35f99b4`（成员本人账号复核提交后补充最终 hash） |
+| 方昊阳（202408384206） | 维权行动清单与文书草稿生成模块（第 4 个业务工具） | `data/rights_templates.json`、`tools/rights_toolkit.py`、`tests/test_rights_toolkit.py`、`app.py`（维权标签页与下载导出）、`tools/__init__.py`（工具注册） | `v2.1` 第 4 位成员模块提交（`feat: 新增 generate_rights_plan 维权清单与文书草稿模块`） |
 
 ---
 
 ## 九、AI 协作披露（摘要）
 
-本项目在开发过程中使用 Antigravity 与通义千问辅助完成代码骨架扩展、语料整理、测试用例编写与排错讨论，AI 初始生成代码约占总代码量的 68%，其余约 32% 为团队成员人工编写、重构与调优（包括修复 Windows 下 SQLite 连接未显式 `close()` 导致的 `WinError 32` 文件锁异常、调优检索拒答阈值至 `0.22` 以避免库外误召回、以及拦截 `.env.example` 误填密钥风险）。所有 AI 辅助生成的提交已在 Git 记录中标注 `AI:` 前缀。
+本项目在开发过程中使用 Antigravity 与通义千问辅助完成代码骨架扩展、语料整理、测试用例编写与排错讨论，AI 初始生成代码约占总代码量的 64%，其余约 36% 为团队成员人工编写、重构与调优（包括修复 Windows 下 SQLite 连接未显式 `close()` 导致的 `WinError 32` 文件锁异常、调优检索拒答阈值至 `0.22` 以避免库外误召回、逐条核对 7 类纠纷的证据清单与文书模板法条、以及拦截 `.env.example` 误填密钥风险）。所有 AI 辅助生成的提交已在 Git 记录中标注 `AI:` 前缀。
 
 完整协作过程、代表性 Prompt 案例与成员签字确认请见 [docs/AI协作披露.md](docs/AI协作披露.md)。
 
@@ -266,5 +296,5 @@ pytest -v
 
 ---
 
-**项目成员**：郭宇涵（202408384209，组长）、张呈博（202408384242）、饶天宇（202408384231）  
-**版本**：v2.0 **更新日期**：2026-12-09
+**项目成员**：郭宇涵（202408384209，组长）、张呈博（202408384242）、饶天宇（202408384231）、方昊阳（202408384206）  
+**版本**：v2.1（新增维权行动清单与文书草稿生成模块） **更新日期**：2026-12-11
