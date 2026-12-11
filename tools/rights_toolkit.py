@@ -143,13 +143,16 @@ def match_dispute(dispute_type: str, path: Optional[str] = None) -> Dict[str, An
 
 
 # ---------------------------------------------------------------- 内容渲染
-def _number_claims(claims: List[Dict[str, str]]) -> str:
+def _number_claims(claims: List[Dict[str, str]], claim_amount: Optional[float] = None) -> str:
+    """编号渲染仲裁请求；带 amount_from=claim_amount 标记的请求会写入用户主张的具体金额。"""
     lines = []
     for idx, claim in enumerate(claims, start=1):
         notes = []
         if claim.get("basis"):
             notes.append(f"依据：{claim['basis']}")
-        if claim.get("amount_hint"):
+        if claim.get("amount_from") == "claim_amount" and claim_amount:
+            notes.append(f"金额：人民币 {claim_amount:,.2f} 元")
+        elif claim.get("amount_hint"):
             notes.append(f"金额参考：{claim['amount_hint']}")
         suffix = f"（{'；'.join(notes)}）" if notes else ""
         lines.append(f"{idx}. {claim.get('item', '')}{suffix}")
@@ -219,7 +222,7 @@ def build_document_context(plan: Dict[str, Any]) -> Dict[str, str]:
     context.update(
         {
             "dispute_name": plan.get("dispute_name", ""),
-            "claim_list": _number_claims(plan.get("claims", [])),
+            "claim_list": _number_claims(plan.get("claims", []), plan.get("claim_amount_value")),
             "evidence_list": _render_evidence(plan.get("evidence", [])),
             "timeline_list": _render_timeline(plan.get("timeline", [])),
             "law_list": _render_laws(plan.get("key_laws", [])),
@@ -345,6 +348,7 @@ def generate_rights_plan(args: Dict[str, Any]) -> Dict[str, Any]:
         "matched_keyword": matched["matched_keyword"],
         "generated_at": today,
         "profile": profile,
+        "claim_amount_value": claim_value,
         "claims": claims,
         "evidence": template.get("evidence", []),
         "timeline": template.get("timeline", []),

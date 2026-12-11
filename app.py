@@ -348,12 +348,17 @@ with tab_rights:
         city = col_b.text_input("所在城市（可选）", placeholder="如：南京，用于提示当地仲裁机构")
         applicant = col_a.text_input("你的姓名（可选，写入文书）", placeholder="如：方昊阳")
         company = col_b.text_input("公司 / 单位全称（可选）", placeholder="如：某某科技有限公司")
+        position = col_b.text_input("岗位名称（可选）", placeholder="如：运营专员")
         salary = col_a.number_input("月工资（元，可选）", min_value=0.0, step=500.0, value=6000.0)
         claim_amount = col_b.number_input(
-            "主张金额（元，可选）", min_value=0.0, step=500.0, help="可先在左侧对话页用赔偿计算器算出 2N，再填到这里"
+            "主张金额（元，可选）", min_value=0.0, step=500.0, help="可先在左侧对话页用赔偿计算器算出 2N，再填到这里；填写后会写入仲裁请求"
         )
-        start_date = col_a.text_input("入职日期（可选）", placeholder="2024-08-01")
-        end_date = col_b.text_input("离职 / 纠纷发生日期（可选）", placeholder="2026-10-20")
+        start_date = col_a.text_input(
+            "入职日期（可选）", placeholder="如 2024-08-01（需手动输入，灰字仅为示例）"
+        )
+        end_date = col_b.text_input(
+            "离职 / 纠纷发生日期（可选）", placeholder="如 2026-10-20（需手动输入，灰字仅为示例）"
+        )
         facts = st.text_area(
             "事实经过（可选，填写后会替换文书中的通用表述）",
             height=90,
@@ -372,6 +377,7 @@ with tab_rights:
                     "name": applicant,
                     "company": company,
                     "city": city,
+                    "position": position,
                     "monthly_salary": salary or None,
                     "claim_amount": claim_amount or None,
                     "start_date": start_date,
@@ -379,7 +385,7 @@ with tab_rights:
                     "facts": facts,
                 }
             )
-            latency = int((time.perf_counter() - started) * 1000)
+            latency = round((time.perf_counter() - started) * 1000, 1)
             plan["_latency_ms"] = latency
             st.session_state.rights_plan = plan
             insert_query_log(
@@ -389,7 +395,7 @@ with tab_rights:
                     "question_preview": f"[维权清单] {dispute_name}",
                     "tools_used": ["generate_rights_plan"],
                     "hit_kb": True,
-                    "latency_ms": latency,
+                    "latency_ms": int(round(latency)),
                     "estimated_tokens": 0,
                     "estimated_cost_cny": 0.0,
                     "status": "ok",
@@ -412,6 +418,23 @@ with tab_rights:
             f"匹配方式：{plan['matched_by']}（{plan['matched_keyword']}）｜ "
             f"规则引擎耗时 {plan.get('_latency_ms', 0)} ms ｜ 大模型调用 0 次"
         )
+
+        missing_labels = [
+            label
+            for key, label in (
+                ("name", "姓名"),
+                ("company", "单位全称"),
+                ("start_date", "入职日期"),
+                ("end_date", "离职 / 纠纷发生日期"),
+                ("claim_amount", "主张金额"),
+            )
+            if not plan["profile"].get(key)
+        ]
+        if missing_labels:
+            st.warning(
+                "以下信息尚未填写，文书草稿中会以「（…）」占位，补齐后重新点一次「生成」即可自动写入："
+                + "、".join(missing_labels)
+            )
 
         st.markdown("#### ① 可以主张的权利")
         for idx, claim in enumerate(plan["claims"], start=1):

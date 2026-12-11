@@ -98,6 +98,12 @@ def test_render_document_md_and_txt():
     assert "某某科技有限公司" in md["content"]
     assert "{" not in md["content"]
     assert "## 二、仲裁请求" in md["content"]
+    # 用户填写的主张金额与入职/离职日期必须真实写入仲裁请求与事实段
+    assert "金额：人民币 24,000.00 元" in md["content"]
+    assert "2024-08-01" in md["content"]
+    assert "2026-10-20" in md["content"]
+    assert "（入职日期）" not in md["content"]
+    assert "（离职或纠纷发生日期）" not in md["content"]
 
     txt = render_document("arbitration_application", context, fmt="txt")
     assert txt["filename"].endswith(".txt")
