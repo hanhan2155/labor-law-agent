@@ -273,7 +273,7 @@ pytest -v
 | 郭宇涵（组长，202408384209） | 智能体双后端、提示词与架构设计 | `agents/`、`docs/立项提案.md`、`docs/架构设计.md` | `0eb2ecb`、`73341a3`、`a39adb6`、`477f375` |
 | 张呈博（202408384242） | SQLite 法规库、业务工具层与单元测试 | `db/`、`data/`、`tools/`、`tests/` | `503d931`、`6594d5d`、`dc44cd3`、`551952b`（成员本人账号复核提交后补充最终 hash） |
 | 饶天宇（202408384231） | Streamlit 前端、数据看板与答辩文档 | `app.py`、`README.md`、`docs/AI协作披露.md`、`docs/演示答辩大纲.md` | `59d1c06`、`35f99b4`（成员本人账号复核提交后补充最终 hash） |
-| 方昊阳（202408384206） | 维权行动清单与文书草稿生成模块（第 4 个业务工具） | `data/rights_templates.json`、`tools/rights_toolkit.py`、`tests/test_rights_toolkit.py`、`app.py`（维权标签页与下载导出）、`tools/__init__.py`（工具注册） | `v2.1` 第 4 位成员模块提交（`feat: 新增 generate_rights_plan 维权清单与文书草稿模块`） |
+| 方昊阳（202408384206） | 维权行动清单与文书草稿生成模块（第 4 个业务工具） | `data/rights_templates.json`、`tools/rights_toolkit.py`、`tests/test_rights_toolkit.py`、`app.py`（维权标签页与下载导出）、`tools/__init__.py`（工具注册） | `7e62a41`（feat: 新增 generate_rights_plan 维权行动清单与文书草稿模块） |
 
 ---
 
