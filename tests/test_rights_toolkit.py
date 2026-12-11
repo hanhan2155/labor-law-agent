@@ -113,6 +113,8 @@ def test_render_document_md_and_txt():
     assert "2026-10-20" in md["content"]
     assert "（入职日期）" not in md["content"]
     assert "（离职或纠纷发生日期）" not in md["content"]
+    # 城市未带“市”时应自动补全，保证仲裁机构名称规范
+    assert "南京市劳动人事争议仲裁委员会" in md["content"]
 
     txt = render_document("arbitration_application", context, fmt="txt")
     assert txt["filename"].endswith(".txt")

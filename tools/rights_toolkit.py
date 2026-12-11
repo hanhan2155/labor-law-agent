@@ -166,6 +166,16 @@ def _format_salary(value: Optional[float]) -> str:
     return f"{value:,.0f}" if float(value).is_integer() else f"{value:,.2f}"
 
 
+def _normalize_city(value: Any) -> str:
+    """补全行政区划后缀，避免生成「南京劳动人事争议仲裁委员会」这类不规范机构名。"""
+    city = _clean_text(value)
+    if not city:
+        return ""
+    if city.endswith(("市", "省", "区", "县", "自治州", "盟", "旗")):
+        return city
+    return f"{city}市"
+
+
 def _render_evidence(evidence: List[Dict[str, Any]]) -> str:
     blocks = []
     for group in evidence:
@@ -317,7 +327,7 @@ def generate_rights_plan(args: Dict[str, Any]) -> Dict[str, Any]:
     profile: Dict[str, str] = {
         "name": _clean_text(args.get("name")),
         "company": _clean_text(args.get("company")),
-        "city": _clean_text(args.get("city")) or "当地",
+        "city": _normalize_city(args.get("city")) or "当地",
         "position": _clean_text(args.get("position")),
         "gender": _clean_text(args.get("gender")),
         "birth_date": _clean_text(args.get("birth_date")),
